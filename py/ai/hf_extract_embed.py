@@ -126,7 +126,7 @@ def verify(src: torch.Tensor, out: Path, dtype: str, rows: int, cols: int) -> bo
         return False
 
     disk = np.memmap(out, dtype=NP_DTYPE[dtype], mode="r", shape=(rows, cols))
-    picks = sorted({0, rows // 2, rows - 1, *np.random.default_rng(0)
+    picks = sorted({0, rows // 2, rows - 1, *np.random.default_rng(1234)
                     .integers(0, rows, size=min(8, rows)).tolist()})
     for r in picks:
         ref = as_numpy(src[r:r + 1], dtype)[0]

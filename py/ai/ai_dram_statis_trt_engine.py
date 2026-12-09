@@ -119,7 +119,7 @@ def worker(args):
     if args.inputs:
         with np.load(args.inputs, allow_pickle=False) as archive:
             feeds = {name: archive[name] for name in archive.files}
-    rng = np.random.default_rng(0)
+    rng = np.random.default_rng(1234)
     stream = cu(cudart.cudaStreamCreate())
     for name in in_names + out_names:
         shape = context.get_tensor_shape(name)

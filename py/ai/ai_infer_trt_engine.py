@@ -15,8 +15,8 @@ option to load multiple libraries before deserializing the engine.
 Input data is read from -bin (random data if -bin is not given), normalized
 to float32, and fed to every engine input (single-input engines like LeNet just
 take the whole buffer). Outputs are dumped to PC_<output_name>.bin, mirroring
-the ONNX tool's convention. Inference timing (CUDA events, 1st iter warmup
-excluded) is only measured with -time.
+the ONNX tool's convention. Warmup timing is printed for each warmup iteration;
+measured inference timing is only reported with -time.
 """
 import os
 import sys
@@ -56,7 +56,7 @@ def load_input(args, shape, np_dtype, rng=None):
     n_elems = int(np.prod(shape))
     if not args.bin:
         if rng is None:
-            rng = np.random.default_rng(0)
+            rng = np.random.default_rng(1234)
         if np.issubdtype(np_dtype, np.floating):
             data = rng.standard_normal(tuple(shape)).astype(np_dtype)
         elif np.issubdtype(np_dtype, np.integer) or np.issubdtype(np_dtype, np.bool_):
@@ -131,7 +131,7 @@ def inference_engine(args):
     in_name = in_names[0]
     in_shape = context.get_tensor_shape(in_name)
     in_dtype = trt.nptype(engine.get_tensor_dtype(in_name))
-    rng = np.random.default_rng(0)
+    rng = np.random.default_rng(1234)
     input_data = load_input(args, in_shape, in_dtype, rng)
 
     # device buffers for every tensor (re-read shapes: outputs may depend on
@@ -168,13 +168,23 @@ def inference_engine(args):
                              input_data.nbytes,
                              cudart.cudaMemcpyKind.cudaMemcpyHostToDevice))
 
-    # inference. With -time, measure with CUDA events (GPU time, excludes
-    # launch overhead). First iteration is warmup (cold L2 / weight
-    # first-touch) and is NOT counted in the reported time.
-    # warmup: 1 uncounted iteration
-    if not context.execute_async_v3(stream):
-        raise SystemExit("TensorRT warmup failed; check the TensorRT errors above")
-    cu(cudart.cudaStreamSynchronize(stream))
+    # Warmup iterations are measured individually and excluded from -time.
+    err, warmup_start = cudart.cudaEventCreate()
+    cu((err,))
+    err, warmup_stop = cudart.cudaEventCreate()
+    cu((err,))
+    for warmup_iter in range(args.warmup):
+        cu((cudart.cudaEventRecord(warmup_start, stream)[0],))
+        if not context.execute_async_v3(stream):
+            raise SystemExit("TensorRT warmup failed; check the TensorRT errors above")
+        cu((cudart.cudaEventRecord(warmup_stop, stream)[0],))
+        cu(cudart.cudaStreamSynchronize(stream))
+        err, warmup_ms = cudart.cudaEventElapsedTime(warmup_start, warmup_stop)
+        cu((err,))
+        print(" ==> Warmup {}/{} inference time: {:.3f} ms".format(
+            warmup_iter + 1, args.warmup, warmup_ms))
+    cu((cudart.cudaEventDestroy(warmup_start)[0],))
+    cu((cudart.cudaEventDestroy(warmup_stop)[0],))
 
     if args.time:
         err, start = cudart.cudaEventCreate()
@@ -237,9 +247,11 @@ def init_param(args):
                         help="input binary format: " + dtype_str)
     parser.add_argument("-iters", type=int, required=False, default=1,
                         help="inference iterations")
+    parser.add_argument("--warmup", type=int, default=1,
+                        help="warmup iterations (default: 1)")
     parser.add_argument("-time", action="store_true", required=False,
                         help="measure inference time with CUDA events "
-                             "(1st iter warmup, not counted)")
+                            "(warmup iterations are not counted)")
     parser.add_argument("-v", action="store_true", required=False,
                         help="Show verbose info")
     return parser.parse_args(args)
