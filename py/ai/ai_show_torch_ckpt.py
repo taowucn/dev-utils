@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
-import os, sys, argparse
+import os, sys, argparse, fnmatch
+from collections.abc import Mapping
 import torch
 
 def show_model(args):
@@ -14,9 +15,27 @@ def show_model(args):
 		os.makedirs(out_folder, exist_ok=True)
 		print("export-weights out folder:", out_folder)
 
+	selected_keys = []
 	if args.key:
-		print("stats_dict sub key list:", list(models[args.key]))
-		for key,value in models[args.key].items():
+		selected_keys = [args.key]
+	elif args.pattern:
+		selected_keys = [key for key in models if fnmatch.fnmatch(key, args.pattern)]
+		if not selected_keys:
+			print("No main keys match pattern:", args.pattern)
+			return
+
+	for selected_key in selected_keys:
+		selected_value = models[selected_key]
+		if not isinstance(selected_value, Mapping):
+			print("key:", selected_key)
+			print("value:", selected_value)
+			if args.exportw:
+				out_fn = os.path.join(out_folder, selected_key)
+				torch.save(selected_value, out_fn)
+			continue
+
+		print("stats_dict sub key list:", list(selected_value))
+		for key,value in selected_value.items():
 				print("subkey:", key)
 
 				## export weights
@@ -29,12 +48,15 @@ def show_model(args):
 
 
 def init_param(args):
-	parser = argparse.ArgumentParser(description="Show Pytorch Checkpoint")
+	parser = argparse.ArgumentParser(description="Show Pytorch Checkpoint, version 1.0.0")
 
-	parser.add_argument("-model", type=str, required=True, default="model.pth",
+	parser.add_argument("-m", "-model", dest="model", type=str, required=True, default="model.pth",
 		help="ckpt model file")
-	parser.add_argument("-key", type=str, required=False,
-		help="key name in stats_dict")
+	key_group = parser.add_mutually_exclusive_group()
+	key_group.add_argument("-key", type=str, required=False,
+		help="exact key name in stats_dict")
+	key_group.add_argument("-pattern", type=str, required=False,
+		help="wildcard pattern for matching keys in stats_dict")
 
 	parser.add_argument("-v", action='store_true', required=False,
 		help="Show verbose info")
