@@ -4,8 +4,6 @@ import os, sys, argparse
 import numpy as np
 
 from math import nan
-from scipy import linalg
-from scipy import spatial as sp
 
 dtype_str = "<float64|float32|float16|uint64|int64|uint32|int32|uint16|int16|uint8|int8>"
 
@@ -63,7 +61,8 @@ def cosine_distance(f1, f2):
 		eps = np.zeros_like(f2_fp64)
 		eps[0] += np.finfo(f2_fp64.dtype).eps
 	f2_fp64 = f2_fp64 + eps
-	return sp.distance.cosine(f1_fp64, f2_fp64)
+	scale = np.linalg.norm(f1_fp64) * np.linalg.norm(f2_fp64)
+	return np.clip(1.0 - np.dot(f1_fp64, f2_fp64) / scale, 0.0, 2.0)
 
 def psnr(f1, f2):
 	f1 = f1.astype(np.float32, copy=False)
@@ -93,7 +92,7 @@ def pearson_correlation(f1, f2):
 
     # this expression ensures that the data type is at least 64 bit floating
     # point. It might have more precision if the input is, for example, np.longdouble.
-    dtype = type(1.0 + f1[0] + f2[0])
+    dtype = np.result_type(f1.dtype, f2.dtype, np.float64).type
     x = f1.astype(dtype, copy=False)
     y = f2.astype(dtype, copy=False)
     if len(x) == len(y) == 2:
@@ -110,9 +109,8 @@ def pearson_correlation(f1, f2):
     xm = x.astype(dtype) - xmean
     ym = y.astype(dtype) - ymean
 
-    # scipy.linalg.norm is better at preventing overflows
-    normxm = linalg.norm(xm)
-    normym = linalg.norm(ym)
+    normxm = np.linalg.norm(xm)
+    normym = np.linalg.norm(ym)
     r = np.dot(xm/normxm, ym/normym)
     r = max(min(r, 1.0), -1.0)
     return r
