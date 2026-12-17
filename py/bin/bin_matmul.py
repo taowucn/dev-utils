@@ -54,7 +54,8 @@ def bin_matmul(args):
 
 
 def init_param(args):
-	parser = argparse.ArgumentParser(description="Compute matmul for binary file")
+	parser = argparse.ArgumentParser(description="Compute matmul for binary file, "
+	                                 "weight are in shape (out_channel, in_channel). Version: 0.0.1")
 
 	parser.add_argument("-i1", type=str, required=True, default="input1.bin",
 		help="input 1 filename")
@@ -62,9 +63,9 @@ def init_param(args):
 		help="input 2 filename")
 
 	parser.add_argument("-s1", type=str, required=True,
-		help="input 1 shape. (1, 1, M, N)")
+		help="input 1 shape. (1, 1, M, K)")
 	parser.add_argument("-s2", type=str, required=True,
-		help="input 2 shape. (1, 1, N, K)")
+		help="input 2 shape. (1, 1, K, N)")
 
 	parser.add_argument("-t2", action='store_true', required=False,
 		help="input 2 if need tranpose")

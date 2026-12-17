@@ -31,7 +31,7 @@ def show_model(args):
 			print("value:", selected_value)
 			if args.exportw:
 				out_fn = os.path.join(out_folder, selected_key)
-				torch.save(selected_value, out_fn)
+				export_weight(selected_value, out_fn, args.fmt)
 			continue
 
 		print("stats_dict sub key list:", list(selected_value))
@@ -41,10 +41,19 @@ def show_model(args):
 				## export weights
 				if args.exportw:
 					out_fn = os.path.join(out_folder, key)
-					torch.save(value, out_fn)
+					export_weight(value, out_fn, args.fmt)
 
 	if args.v:
 		print(models)
+
+
+def export_weight(value, filename, fmt):
+	if fmt == 1:
+		torch.save(value, filename)
+		return
+	if not isinstance(value, torch.Tensor):
+		raise TypeError("Raw binary export requires a torch.Tensor: {}".format(filename))
+	value.detach().cpu().contiguous().flatten().view(torch.uint8).numpy().tofile(filename)
 
 
 def init_param(args):
@@ -63,6 +72,8 @@ def init_param(args):
 
 	parser.add_argument("-exportw", type=str, required=False,
 		help="export weights to output folder")
+	parser.add_argument("-fmt", type=int, choices=(0, 1), default=0,
+		help="export format: 0=raw tensor data (default), 1=torch.save")
 
 	return parser.parse_args(args)
 
